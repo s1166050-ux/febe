@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tomato Match-3 Game</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        #game-container {
+            text-align: center;
+        }
+        canvas {
+            border: 2px solid #333;
+            background-color: #fff;
+        }
+        #score {
+            font-size: 24px;
+            margin-top: 10px;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <h1>Tomato Match-3 Game</h1>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="360" height="360"></canvas>
+        <div id="score">Score: 0</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const SIZE = 6;
+        const TILE_SIZE = 60;
+        const TOMATO_TYPES = ['red', 'green', 'yellow', 'purple'];
+        let board = [];
+        let score = 0;
+        let selectedTile = null;
+        let animating = false;
+
+        function initBoard() {
+            board = Array.from({ length: SIZE }, () =>
+                Array.from({ length: SIZE }, () => ({
+                    type: TOMATO_TYPES[Math.floor(Math.random() * TOMATO_TYPES.length)],
+                    yOffset: 0
+                }))
+            );
+            while (findMatches().length > 0) {
+                clearMatches();
+            }
+        }
+
+        function drawBoard() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    const tomato = board[i][j];
+                    if (tomato) {
+                        ctx.beginPath();
+                        ctx.arc(
+                            j * TILE_SIZE + TILE_SIZE / 2,
+                            i * TILE_SIZE + TILE_SIZE / 2 + tomato.yOffset,
+                            TILE_SIZE / 2 - 5,
+                            0,
+                            Math.PI * 2
+                        );
+                        ctx.fillStyle = tomato.type;
+                        ctx.fill();
+                        ctx.strokeStyle = '#333';
+                        ctx.stroke();
+                    }
+                }
+            }
+            document.getElementById('score').textContent = `Score: ${score}`;
+        }
+
+        function findMatches() {
+            let matches = [];
+            // Horizontal matches
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE - 2; j++) {
+                    if (
+                        board[i][j] &&
+                        board[i][j + 1] &&
+                        board[i][j + 2] &&
+                        board[i][j].type === board[i][j + 1].type &&
+                        board[i][j].type === board[i][j + 2].type
+                    ) {
+                        matches.push([i, j], [i, j + 1], [i, j + 2]);
+                    }
+                }
+            }
+            // Vertical matches
+            for (let j = 0; j < SIZE; j++) {
+                for (let i = 0; i < SIZE - 2; i++) {
+                    if (
+                        board[i][j] &&
+                        board[i + 1][j] &&
+                        board[i + 2][j] &&
+                        board[i][j].type === board[i + 1][j].type &&
+                        board[i][j].type === board[i + 2][j].type
+                    ) {
+                        matches.push([i, j], [i + 1, j], [i + 2, j]);
+                    }
+                }
+            }
+            return [...new Set(matches.map(([i, j]) => `${i},${j}`))].map(s => s.split(',').map(Number));
+        }
+
+        function clearMatches() {
+            const matches = findMatches();
+            matches.forEach(([i, j]) => {
+                board[i][j] = null;
+            });
+            score += matches.length * 10;
+        }
+
+        function dropTomatoes() {
+            animating = true;
+            let moved = false;
+            for (let j = 0; j < SIZE; j++) {
+                let emptyRow = SIZE - 1;
+                for (let i = SIZE - 1; i >= 0; i--) {
+                    if (board[i][j]) {
+                        if (i < emptyRow) {
+                            board[emptyRow][j] = { ...board[i][j], yOffset: (i - emptyRow) * TILE_SIZE };
+                            board[i][j] = null;
+                            moved = true;
+                        }
+                        emptyRow--;
+                    }
+                }
+                for (let i = 0; i < SIZE; i++) {
+                    if (!board[i][j]) {
+                        board[i][j] = {
+                            type: TOMATO_TYPES[Math.floor(Math.random() * TOMATO_TYPES.length)],
+                            yOffset: -TILE_SIZE * (i + 1)
+                        };
+                        moved = true;
+                    }
+                }
+            }
+            if (moved) {
+                animateDrop();
+            } else {
+                animating = false;
+                if (findMatches().length > 0) {
+                    clearMatches();
+                    dropTomatoes();
+                } else if (!hasValidMoves()) {
+                    shuffleBoard();
+                }
+            }
+        }
+
+        function animateDrop() {
+            let allDone = true;
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    if (board[i][j] && board[i][j].yOffset !== 0) {
+                        board[i][j].yOffset += Math.min(10, -board[i][j].yOffset);
+                        if (board[i][j].yOffset !== 0) allDone = false;
+                    }
+                }
+            }
+            drawBoard();
+            if (!allDone) {
+                requestAnimationFrame(animateDrop);
+            } else {
+                animating = false;
+                if (findMatches().length > 0) {
+                    clearMatches();
+                    dropTomatoes();
+                } else if (!hasValidMoves()) {
+                    shuffleBoard();
+                }
+            }
+        }
+
+        function hasValidMoves() {
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE; j++) {
+                    if (j < SIZE - 1 && trySwap(i, j, i, j + 1)) return true;
+                    if (i < SIZE - 1 && trySwap(i, j, i + 1, j)) return true;
+                }
+            }
+            return false;
+        }
+
+        function trySwap(i1, j1, i2, j2) {
+            [board[i1][j1], board[i2][j2]] = [board[i2][j2], board[i1][j1]];
+            const hasMatch = findMatches().length > 0;
+            [board[i1][j1], board[i2][j2]] = [board[i2][j2], board[i1][j1]];
+            return hasMatch;
+        }
+
+        function shuffleBoard() {
+            initBoard();
+            drawBoard();
+        }
+
+        function handleClick(e) {
+            if (animating) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const j = Math.floor(x / TILE_SIZE);
+            const i = Math.floor(y / TILE_SIZE);
+            if (i >= 0 && i < SIZE && j >= 0 && j < SIZE) {
+                if (selectedTile) {
+                    const [si, sj] = selectedTile;
+                    if (
+                        (Math.abs(si - i) === 1 && sj === j) ||
+                        (Math.abs(sj - j) === 1 && si === i)
+                    ) {
+                        [board[si][sj], board[i][j]] = [board[i][j], board[si][sj]];
+                        if (findMatches().length === 0) {
+                            [board[si][sj], board[i][j]] = [board[i][j], board[si][sj]];
+                        } else {
+                            clearMatches();
+                            dropTomatoes();
+                        }
+                        selectedTile = null;
+                    } else {
+                        selectedTile = [i, j];
+                    }
+                } else {
+                    selectedTile = [i, j];
+                }
+            }
+            drawBoard();
+        }
+
+        canvas.addEventListener('click', handleClick);
+        initBoard();
+        drawBoard();
+    </script>
+</body>
+</html>
